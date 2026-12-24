@@ -164,24 +164,11 @@ jobs:
           path: ~/.npm
           key: npm-android-${{ hashFiles('**/package-lock.json') }}
           restore-keys: npm-android-
-      - name: Configure Android release signing (from secrets)
-        env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          KEYSTORE_PROPERTIES: ${{ secrets.ANDROID_KEYSTORE_PROPERTIES }}
-          APP_DIR: ${{ inputs.source_repo != '' && format('src/{0}', inputs.app_dir) || inputs.app_dir }}
-        run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            mkdir -p "$APP_DIR/credentials/android"
-            printf '%s' "$KEYSTORE_B64" | base64 -d > "$APP_DIR/credentials/android/hopebridge-upload.jks"
-            chmod 600 "$APP_DIR/credentials/android/hopebridge-upload.jks"
-            printf '%s\n' "$KEYSTORE_PROPERTIES" > "$APP_DIR/android/keystore.properties"
-            echo "Android release signing configured"
-          else
-            echo "::warning::ANDROID_KEYSTORE_B64 is not set; the release APK will be unsigned"
-          fi
       - name: Build APK (any framework, log kept private)
         env:
           APP_DIR: ${{ inputs.source_repo != '' && format('src/{0}', inputs.app_dir) || inputs.app_dir }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PROPERTIES: ${{ secrets.ANDROID_KEYSTORE_PROPERTIES }}
           BUILD_COMMAND: ${{ inputs.android_build }}
           BUILD_ARGS: ${{ inputs.build_args }}
           BUILD_ARGS_SECRET: ${{ secrets.BUILD_ARGS }}

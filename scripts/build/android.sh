@@ -13,6 +13,16 @@ q() { "$@" >>"$LOG" 2>&1; }
 fail() { echo "::error::Android build failed ($FW): see the encrypted build log"; exit 1; }
 npm_install() { [ -f package.json ] && { q npm ci || q npm install; }; return 0; }
 apk() { find "${1:-.}" -path "*build/outputs/apk/*$2*/*.apk" -not -name '*androidTest*' -not -name '*unaligned*' | head -1; }
+# Optional release signing material injected from repo secrets. Runs after a
+# framework prebuild (Expo) may have created the native android/ folder.
+signing() {
+  [ -n "${KEYSTORE_B64:-}" ] || { echo "::warning::ANDROID_KEYSTORE_B64 not set, APK may be unsigned"; return 0; }
+  mkdir -p credentials/android android
+  printf '%s' "$KEYSTORE_B64" | base64 -d > credentials/android/hopebridge-upload.jks
+  chmod 600 credentials/android/hopebridge-upload.jks
+  printf '%s\n' "$KEYSTORE_PROPERTIES" > android/keystore.properties
+  echo "Android release signing configured"
+}
 
 . "$ROOT/scripts/build/args.sh"; BUILD_ARGV=()
 if [ -n "${BUILD_COMMAND:-}" ]; then
@@ -28,9 +38,10 @@ else build_args || exit 1; case "$FW" in
     OUT=$(ls build/app/outputs/flutter-apk/*debug*.apk 2>/dev/null | head -1) ;;
   expo)
     npm_install; q env CI=1 npx expo prebuild --platform android --no-install || fail
+    signing || fail
     (cd android && q ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --build-cache ${BUILD_ARGV[@]+"${BUILD_ARGV[@]}"}) || fail; OUT=$(apk android release) ;;
   react-native)
-    npm_install; (cd android && q ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --build-cache ${BUILD_ARGV[@]+"${BUILD_ARGV[@]}"}) || fail; OUT=$(apk android release) ;;
+    npm_install; signing || fail; (cd android && q ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --build-cache ${BUILD_ARGV[@]+"${BUILD_ARGV[@]}"}) || fail; OUT=$(apk android release) ;;
   capacitor)
     # Release APKs are unsigned in a fresh Capacitor project: the debug APK is self-contained
     npm_install; q npm run build --if-present; q npx cap sync android || fail
